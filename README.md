@@ -176,7 +176,7 @@ All limits live in `robot/arm.py`, below the engines and the server, so no calle
 
 **Team:** Shyan Shah (team lead), Shiv, Kian, Mat (Matvey), Gio van Belle.
 
-Shyan led the team. Decisions logged under his name include the split into one folder per owner with frozen interfaces between them, the day 1 call to drop any claim of better recovery, and the cut to Push at four fixed levels for the demo. Each person worked with several AI coding agent sessions at once on one main branch.
+Shyan led the team. Decisions logged under his name include the split into one folder per owner with frozen interfaces between them, the day 1 call to drop any claim of better recovery, and the cut to Push at four fixed levels for the demo.
 
 Folder owners, as the team recorded them:
 
