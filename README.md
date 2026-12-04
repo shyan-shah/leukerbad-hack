@@ -1,3 +1,4 @@
+
 # Vita: a standard robot arm, turned into a rehab station
 
 **Leukerbad Robot Carnival hackathon, 14 to 16 November 2026. Track 4: Elderly Care and Rehabilitation.**
@@ -12,6 +13,18 @@ Built in 48 hours by a team of five.
 | Patient app (hosted demo, simulated) | https://app.vitarehab.org |
 | Pitch deck | `demo/pitch-deck/vita-pitch-deck.html` |
 | Status | Research prototype, team-tested only. Not a medical device. |
+
+![Push on the real Flexiv Rizon 4, with the patient app screen placed beside the video frame](demo/pitch-deck/assets/demo-cover.jpg)
+
+*Kian testing Push on the real arm. The phone screen is placed beside the video frame; it is the patient app showing the live rep count, force and the four levels. Full demo video: [Google Drive](https://drive.google.com/file/d/1fB0wLW0QU1IMaTBxkmS6bhrIXTQAmjsN/view?usp=sharing).*
+
+---
+
+## Why
+
+After a stroke, a fracture or a long hospital stay, getting an arm strong again takes a lot of practice. An observed physio session contains about 32 arm repetitions (Lang et al. 2009), patients typically get one or two sessions a week, and progress is mostly judged by eye.
+
+Rehab robots for the arm already exist, but each one is an expensive single-purpose machine. In the largest trial (RATULS, The Lancet 2019, 770 patients) robot arm training did not improve arm function more than usual care. So Vita does **not** claim better recovery. The bet is narrower: software on a general-purpose arm can give measured, resisted practice between physio visits at a lower cost per session. That cost figure is a hypothesis we have not tested.
 
 ---
 
@@ -28,16 +41,52 @@ Built in 48 hours by a team of five.
 
 ---
 
-## What runs today
+## Run it without a robot
+
+The mock mode needs only Python and the two requirements files. It plays simulated sessions; nothing talks to a robot.
+
+```bash
+python -m venv .venv && .venv/bin/pip install -r server/requirements.txt -r software/requirements.txt
+```
+```bash
+.venv/bin/python -m server.run --mock
+```
+(On Windows use `.venv\Scripts\` in place of `.venv/bin/`.)
+
+Then open `http://127.0.0.1:8000/app/` (patient app), `/screens/patient.html` (big screen), `/screens/physio.html` (physio dashboard) and `/screens/operator.html` (operator console). Everything in mock mode is labelled SIMULATED.
+
+Other modes:
+
+- `python -m server.run --sim`: the real engines against the simulated arm and a simulated patient.
+- `python -m pytest server/tests software/tests robot/tests`: the test suite, no robot needed.
+- On the station laptop wired to the arm: `python -m server.run --robot --lan` (Push only by default; `--with-row-strength` adds Row and the strength test). This needs `flexivrdk==1.7.*` from `robot/requirements.txt`; cold-start steps are in `robot/RUNBOOK.md`.
+
+---
+
+## What was built, and what was not
+
+### Runs today
 
 | | On the real arm | In simulation |
 |---|---|---|
-| **Push** at 4 resistance levels (Light, Medium, Firm, Strong) | Yes: 10/10 reps counted at each level, smooth return | Yes |
-| **Row** (pull towards you) at 4 levels | Yes: passed real-arm checks; automatic move to the far end and back with no stops | Yes, 57 dedicated tests + soak |
+| **Push** at 4 resistance levels (Light, Medium, Firm, Strong) | Yes: 10/10 reps counted at levels 2 to 4, 4/4 at level 1, smooth return | Yes |
+| **Row** (pull towards you) at 4 levels | Yes: passed real-arm checks; automatic move to the far end and back with no stops | Yes, dedicated tests and a soak test |
 | **Strength test** (3 timed pushes against a held arm) | Yes: passed real-arm checks; untouched peak 1.6 N, nothing moves | Yes |
 | Tap-to-start with an NFC tag on the station | Yes | Yes |
 | Live rep counter, force bar and 3D twin on the phone | Yes | Yes |
 | Physio dashboard, session note, exports | Yes | Yes |
+
+### In the repo, not in the demo
+
+- **The first, adaptive engine** (`software/engine.py`): assisted reach, a comfortable-push calibration that sets the resistance, and a "dial" from helping to resisting. It runs in simulation. We tried it on the real arm on 15 November for an agreed one hour: the calibration did not set a usable resistance and reach reps ended early. The demo uses the simpler band engine in `software/simple.py` instead. `--robot` does not offer the old exercises unless they are named with `--exercises`.
+- **A raised force profile** for strength testing (`set_test_limits` in `robot/arm.py`). It passed a staged test on the arm (below) but is off in the demo.
+- **A native iPhone app** (`demo/ios/`, SwiftUI) and a small app back end (`demo/app-backend/`). The demo used the web app in `demo/app/`.
+
+### PLANNED, not built
+
+- More exercises on the same arm (forward reach, assisted stretch, shoulder circles, follow the dot, knee extension), shown in the pitch deck as future work. They need clinical review first.
+- Any test with patients, and the certification a product like this needs as a medical device.
+- Checking the cost per session against real clinic numbers.
 
 ---
 
@@ -51,7 +100,7 @@ flowchart LR
   subgraph Station laptop
     S[server/ FastAPI<br/>REST + WebSocket 30 Hz<br/>SQLite, exports, session note]
     E[software/ engines<br/>BandEngine: Push<br/>RowEngine, StrengthEngine<br/>100 Hz control loop]
-    A[robot/arm.py<br/>the ONLY code that touches the robot<br/>clamps, trips, watchdog]
+    A[robot/arm.py<br/>every station command to the robot<br/>clamps, trips, watchdog]
     SC[server/screens<br/>patient big screen<br/>physio dashboard<br/>operator console]
   end
   R[Flexiv Rizon 4<br/>7 torque-sensing joints<br/>1 kHz Cartesian impedance]
@@ -63,6 +112,7 @@ flowchart LR
 - **One process on the station laptop.** The phone, the big screen and the physio dashboard all talk to the same local server. Nothing needs the internet, so a venue Wi-Fi failure cannot stop a session.
 - **The robot does the fast loop.** The Rizon runs its own 1 kHz Cartesian impedance controller. Our 100 Hz loop only decides where the spring is anchored and how stiff it is. Python never closes a force loop.
 - **One interface for real and simulated arms.** `robot/arm.py` (real) and `software/sim_arm.py` (simulated, with friction, sensor offset, drift, noise and stiffness latency) expose the same methods, so the engine, server and app were built and tested before the arm was ever connected.
+- **During a session, every command goes through `robot/arm.py`.** The one-off bring-up and test scripts in `server/hw/` and `robot/` also call the Flexiv RDK directly; they are run by hand with an e-stop holder, never by the station.
 
 ## How the "elastic band" works
 
@@ -81,17 +131,18 @@ The patient holds the end of the arm and pushes along a straight 30 cm line.
 | 1 Light | 10 N | 4 of 4 | 10.9 N | 1.7 N |
 | 2 Medium | 15 N | 10 of 10 | 19.1 N | 1.7 N |
 | 3 Firm | 20 N | 10 of 10 | 25.0 N | 2.3 N |
-| 4 Strong | 28 N | 10 of 10 | 31.2 N | 3.4 N |
+| 4 Strong | 28 N | 10 of 10 (second try) | 31.2 N | 3.4 N |
 
+- The first level 4 set tripped the 40 N force limit on its first push (40.1 N): the arm held, no fault. The second set ran clean.
 - Return to start: **0.045 to 0.050 m/s with zero stops**, five runs.
 - Straight-line tracking along the 30 cm line: **within 0.3 mm**, back to start within **0.09 mm**.
 - Empty-handle reading after zeroing: **0.04 N**.
 - Staged test of a raised force profile: held **50 to 54 N for 8 s**, reached **62 N** twice, no arm fault, highest joint load **46%** of its limit.
-- Readings above target grow with hand speed (the arm's own damping, about 50 to 143 N per m/s by level), which is why the demo uses slow, steady pushes.
+- Readings above target grow with hand speed, by about 50 to 143 N per m/s depending on level. We think this is the arm's own damping (an inference from the fit, not read from the robot), which is why the demo uses slow, steady pushes.
 
 ## Safety by construction
 
-All limits live in `robot/arm.py`, below everything else, so no caller can override them.
+All limits live in `robot/arm.py`, below the engines and the server, so no caller can override them.
 
 | Layer | Value |
 |---|---|
@@ -121,19 +172,13 @@ All limits live in `robot/arm.py`, below everything else, so no caller can overr
 - About **900 automated tests** (about 10,000 lines) across `robot/`, `software/` and `server/`, including soak tests that run dozens of full sessions through the real HTTP API on the simulated arm with random patients.
 - Scripts in `server/hw/` brought the real arm up step by step: read-only probe, joint moves with automatic stops, zeroing, drift check along the line, path trace, empty-handle engine runs.
 
-## Run it without a robot
+## Team and roles
 
-```bash
-python -m venv .venv && .venv/bin/pip install -r server/requirements.txt -r software/requirements.txt
-```
-```bash
-.venv/bin/python -m server.run --mock
-```
-Then open `http://127.0.0.1:8000/app/` (patient app), `/screens/patient.html` (big screen), `/screens/physio.html` (physio dashboard) and `/screens/operator.html` (operator console). Everything in mock mode is labelled SIMULATED.
+**Team:** Shyan Shah (team lead), Shiv, Kian, Mat (Matvey), Gio van Belle.
 
-On the station laptop wired to the arm: `python -m server.run --robot --lan` (Push only by default; `--with-row-strength` adds Row and the strength test). Cold-start steps are in `robot/RUNBOOK.md`.
+Shyan led the team: he made the scope calls, including two pivots on day 1, split the repo into one folder per owner with frozen interfaces between them, and kept the decision log. Each person worked with several AI coding agent sessions at once on one main branch.
 
-## Repository map
+Folder owners, as the team recorded them:
 
 | Folder | What | Owner |
 |---|---|---|
@@ -143,15 +188,24 @@ On the station laptop wired to the arm: `python -m server.run --robot --lan` (Pu
 | `demo/` | Patient app, website, pitch deck | Mat, Gio |
 | `docs/` | Engineering notes: bringing the real arm up, the first motion tests, the exercise map, NFC set-up | everyone |
 
+Kian also built Row and the strength test on the band engine, and the physio and operator screens. Mat and Gio reached out to physiotherapists in the Netherlands and Zurich to test the idea with the people who would use it.
+
+## What I learned
+
+Written by Shyan, as team lead. Each point comes from the team's decision log and run notes.
+
+- **Fix the claim before the build.** On day 1 we checked the evidence and found the largest trial showed no benefit from robot arm training over usual care. I dropped "robots give better recovery" from the pitch and kept the cost case as a hypothesis to test. Leading with that was safer than being asked about it.
+- **Cut scope when the hardware says no.** On the second evening the full adaptive engine got one agreed hour on the real arm. Calibration did not set a usable resistance and reps ended early, so I cut the demo to Push at four fixed levels on a small new engine that counts reps from position only. That version worked, and Row and the strength test were built on it overnight.
+- **Getting connected is its own project.** The laptop could ping the arm but not control it. Network, firewall and serial were never the problem: one Remote Mode setting and an RDK version pinned to the robot's software were. Until that was found on the evening of day 1, nobody could test on the arm.
+- **A simulator only catches what you put in it.** Building against a simulated arm let five people work before the robot was connected, but the real arm brought a 16 to 26 N reading with nothing touching and stiffness applied in the tool frame. We added each finding back into the simulator so the tests caught it from then on.
+- **One owner per folder.** With frozen interfaces, one owner per folder and every decision logged with time, owner and reason, five people and their agents worked on one branch for 48 hours without overwriting each other's work. The few edits across folders were agreed and logged first.
 
 ## Status and honest limits
 
-- Research prototype. Tested by the team on a bare flange and a printed handle; not used with patients. A product like this is a medical device and needs certification first.
-- The physio dashboard's history is simulated and labelled so; today's sessions are real.
+- Research prototype. Tested by the team on a bare flange and a printed handle; not used with patients. A product like this is a medical device and needs certification first. The licence notice says it must not be used with patients.
+- The hosted patient app at app.vitarehab.org is simulated. The physio dashboard's history is simulated and labelled so; today's sessions are real.
 - Strength readings are capped at about 30 N by the safety limits on this arm.
 - Row and the strength test passed their real-arm checks on 16 November; they have had fewer hours of use than Push.
-
-**Team:** Shyan Shah, Shiv, Kian, Mat (Matvey), Gio van Belle.
 
 ## Licence
 
