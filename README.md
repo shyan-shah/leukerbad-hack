@@ -112,7 +112,7 @@ flowchart LR
 - **One process on the station laptop.** The phone, the big screen and the physio dashboard all talk to the same local server. Nothing needs the internet, so a venue Wi-Fi failure cannot stop a session.
 - **The robot does the fast loop.** The Rizon runs its own 1 kHz Cartesian impedance controller. Our 100 Hz loop only decides where the spring is anchored and how stiff it is. Python never closes a force loop.
 - **One interface for real and simulated arms.** `robot/arm.py` (real) and `software/sim_arm.py` (simulated, with friction, sensor offset, drift, noise and stiffness latency) expose the same methods, so the engine, server and app were built and tested before the arm was ever connected.
-- **During a session, every command goes through `robot/arm.py`.** The one-off bring-up and test scripts in `server/hw/` and `robot/` also call the Flexiv RDK directly; they are run by hand with an e-stop holder, never by the station.
+- **During a session, every command goes through `robot/arm.py`.** The station opens the connection in `server/hw/checked_arm.py`, which never clears faults or enables the robot, and hands it to `arm.py`. The bring-up and test scripts in `server/hw/` and `robot/` also call the Flexiv RDK directly; they are run by hand with an e-stop holder.
 
 ## How the "elastic band" works
 
@@ -176,7 +176,7 @@ All limits live in `robot/arm.py`, below the engines and the server, so no calle
 
 **Team:** Shyan Shah (team lead), Shiv, Kian, Mat (Matvey), Gio van Belle.
 
-Shyan led the team: he made the scope calls, including two pivots on day 1, split the repo into one folder per owner with frozen interfaces between them, and kept the decision log. Each person worked with several AI coding agent sessions at once on one main branch.
+Shyan led the team. Decisions logged under his name include the split into one folder per owner with frozen interfaces between them, the day 1 call to drop any claim of better recovery, and the cut to Push at four fixed levels for the demo. Each person worked with several AI coding agent sessions at once on one main branch.
 
 Folder owners, as the team recorded them:
 
@@ -197,7 +197,7 @@ Written by Shyan, as team lead. Each point comes from the team's decision log an
 - **Fix the claim before the build.** On day 1 we checked the evidence and found the largest trial showed no benefit from robot arm training over usual care. I dropped "robots give better recovery" from the pitch and kept the cost case as a hypothesis to test. Leading with that was safer than being asked about it.
 - **Cut scope when the hardware says no.** On the second evening the full adaptive engine got one agreed hour on the real arm. Calibration did not set a usable resistance and reps ended early, so I cut the demo to Push at four fixed levels on a small new engine that counts reps from position only. That version worked, and Row and the strength test were built on it overnight.
 - **Getting connected is its own project.** The laptop could ping the arm but not control it. Network, firewall and serial were never the problem: one Remote Mode setting and an RDK version pinned to the robot's software were. Until that was found on the evening of day 1, nobody could test on the arm.
-- **A simulator only catches what you put in it.** Building against a simulated arm let five people work before the robot was connected, but the real arm brought a 16 to 26 N reading with nothing touching and stiffness applied in the tool frame. We added each finding back into the simulator so the tests caught it from then on.
+- **A simulator only catches what you put in it.** Building against a simulated arm let five people work before the robot was connected, but the real arm brought a 16 to 26 N reading with nothing touching, friction and slow stiffness changes. We added those effects to the simulator so the tests caught them from then on. Stiffness applied in the tool frame was found on the arm and fixed with offline tests, not in the simulator.
 - **One owner per folder.** With frozen interfaces, one owner per folder and every decision logged with time, owner and reason, five people and their agents worked on one branch for 48 hours without overwriting each other's work. The few edits across folders were agreed and logged first.
 
 ## Status and honest limits
